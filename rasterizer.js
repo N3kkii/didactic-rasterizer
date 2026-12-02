@@ -87,7 +87,10 @@ function render({ model, el }) {
   const h = model.get("height");
   const gs = model.get("grid_size");
  
-  let currentStep = 0; // Current step of an algorithm
+  let currentStep = 0; // current step of algorithm
+  let timer = null; // timer for animation
+  let isDragging = false; // dragging a point flag
+  let currentVertIndex = -1;
  
   // Helper function that updates the slider element
   function updateSlider() {
@@ -98,7 +101,11 @@ function render({ model, el }) {
     controls.slider.value = currentStep;
   }
  
-  // Main draw function
+  /**
+   * Main draw function
+   * In this order: clears canvas, draws "pixels", 
+   *    draws lines, draws grid, draws vertices
+   */
   function draw() {
     const vertices = model.get("vertices") || [];
     const steps = model.get("steps") || [];
@@ -121,50 +128,85 @@ function render({ model, el }) {
     drawVertices(ctx, vertices, gs);
   }
  
-  // Animate the algorithm steps
-  let timer = null;
+  /**
+   * Stops and resets timer that runs animation
+   */
   function stopAnimation() {
     if (timer !== null) {
       clearInterval(timer);
       timer = null;
     }
   }
- 
-  function play(delay = 50) {
+
+
+  /**
+   * Goes through all steps of algorithm and draws each one within a duration
+   */
+  function play(duration = 700) {
     stopAnimation();
     const animate = model.get("animate");
     const max = parseInt(controls.slider.max, 10);
- 
-    if (!animate) {
+
+    if (!animate) { // not animating, skipping to last step
       currentStep = max;
       controls.slider.value = max;
       draw();
       return;
     }
- 
+
+    // reset current step and slider
     currentStep = 0;
-    controls.slider.value = 0;
+    controls.slider.value = currentStep;
     draw();
     if (max === 0) return;
- 
+
+    const delay = duration / max;  // total time spread across all steps
+
     timer = setInterval(() => {
-      if (currentStep >= max) {
-        stopAnimation();
-        return;
-      }
       currentStep++;
       controls.slider.value = currentStep;
       draw();
+      if (currentStep >= max) stopAnimation();
     }, delay);
-  }
+  } 
  
-  // Redraw when moving slider
+  /** Callbacks **/
+  canvas.addEventListener("mousedown", (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = event.clientX - rect.left;
+    const my = event.clientY - rect.top;
+ 
+    const vertices = model.get("vertices") || [];
+    currentVertIndex = hitTestCircle(mx, my, vertices, gs);
+    isDragging = currentVertIndex >= 0;
+  });
+ 
+  // 
+  canvas.addEventListener("mousemove", (event) => {
+    if (!isDragging) return;
+ 
+    const rect = canvas.getBoundingClientRect();
+    const mx = event.clientX - rect.left;
+    const my = event.clientY - rect.top;
+ 
+    let vx = mx / gs - 0.5;
+    let vy = my / gs - 0.5;
+    vx = Math.min(w - 0.5, Math.max(-0.5, vx));
+    vy = Math.min(h - 0.5, Math.max(-0.5, vy));
+ 
+    const vertices = model.get("vertices") || [];
+    const next = vertices.map((v, i) => (i === currentVertIndex ? [vx, vy] : v));
+    model.set("vertices", next);
+    model.save_changes();
+  });
+
+  // Redraw when moving the slider
   controls.slider.addEventListener("input", () => {
     currentStep = parseInt(controls.slider.value, 10);
     draw();
   });
  
-  // Redraw when clicking buttons
+  // Redraw when changing step using buttons
   controls.prev.addEventListener("click", () => {
     if (currentStep > 0) {
       currentStep--;
@@ -182,44 +224,13 @@ function render({ model, el }) {
     }
   });
  
-  // Dragging vertices
-  let isDragging = false;
-  let currentVertIndex = -1;
- 
-  canvas.onmousedown = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const mx = event.clientX - rect.left;
-    const my = event.clientY - rect.top;
- 
-    const vertices = model.get("vertices") || [];
-    currentVertIndex = hitTestCircle(mx, my, vertices, gs);
-    isDragging = currentVertIndex >= 0;
-  };
- 
-  canvas.onmousemove = (event) => {
-    if (!isDragging) return;
- 
-    const rect = canvas.getBoundingClientRect();
-    const mx = event.clientX - rect.left;
-    const my = event.clientY - rect.top;
- 
-    let vx = mx / gs - 0.5;
-    let vy = my / gs - 0.5;
-    vx = Math.min(w - 0.5, Math.max(-0.5, vx));
-    vy = Math.min(h - 0.5, Math.max(-0.5, vy));
- 
-    const vertices = model.get("vertices") || [];
-    const next = vertices.map((v, i) => (i === currentVertIndex ? [vx, vy] : v));
-    model.set("vertices", next);
-    model.save_changes();
-  };
- 
+  // Cancel point dragging
   window.addEventListener("mouseup", () => {
     isDragging = false;
     currentVertIndex = -1;
   });
- 
-  // Model events
+  
+  // Redraw when output of algorithm changes
   model.on("change:steps", () => {
     updateSlider();
     play();
@@ -227,6 +238,7 @@ function render({ model, el }) {
  
   model.on("change:vertices", draw);
  
+  // Animate checkbox behavior
   controls.animate.addEventListener("change", () => {
     model.set("animate", controls.animate.checked);
     model.save_changes();
