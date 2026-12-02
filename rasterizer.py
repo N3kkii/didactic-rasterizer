@@ -14,12 +14,13 @@ class lineRasterizer(anywidget.AnyWidget):
     vertices = traitlets.List().tag(sync=True)
     animate = traitlets.Bool().tag(sync=True)
 
-    def __init__(self, algorithm, vertices, width=20, height=20, grid_size = 25):
-        super().__init__()
+    def __init__(self, algorithm, vertices, width=20, height=20, grid_size = 25, subpixel = False):
+        super().__init__(),
         self.width = width
         self.height = height
         self.grid_size = grid_size
         self.algorithm = algorithm
+        self.subpixel = subpixel
         self.vertices = [list(v) for v in vertices]
         self.animate = True
         self._run()
@@ -36,6 +37,8 @@ class lineRasterizer(anywidget.AnyWidget):
             })
 
         fb = Framebuffer(self.width, self.height, on_write=snapshot)
-        (x1, y1), (x2, y2) = self.vertices
-        self.algorithm(fb, round(x1), round(y1), round(x2), round(y2))
+        coords = [c for v in self.vertices for c in v]   # [x1, y1, x2, y2, ...]
+        if not self.subpixel:
+            coords = [round(c) for c in coords]
+        self.algorithm(fb, *coords)
         self.steps = history
