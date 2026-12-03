@@ -2,7 +2,7 @@ import anywidget
 import traitlets
 from framebuffer import Framebuffer
 
-class lineRasterizer(anywidget.AnyWidget):
+class Visualiser(anywidget.AnyWidget):
 
     _esm = "rasterizer.js"
     _css = "rasterizer.css"
@@ -14,7 +14,7 @@ class lineRasterizer(anywidget.AnyWidget):
     vertices = traitlets.List().tag(sync=True)
     animate = traitlets.Bool().tag(sync=True)
 
-    def __init__(self, algorithm, vertices, width=20, height=20, grid_size = 25, subpixel = False):
+    def __init__(self, algorithm, *vertices, width=20, height=20, grid_size = 25, subpixel = False):
         super().__init__(),
         self.width = width
         self.height = height
